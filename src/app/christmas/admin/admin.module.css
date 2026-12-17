@@ -1,0 +1,51 @@
+.page {
+  --accent: #ae3434;
+  min-height: 100svh;
+  background: #202132;
+  color: #fff4e2;
+  padding: 24px clamp(14px, 4vw, 48px) 68px;
+}
+.wrap { max-width: 820px; margin: auto; }
+.page header, .heading, .byline, .actions, .pager, .tools, .page label, .tabs {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.brand {
+  display: block; width: 155px; height: 62px;
+  background: url("/vrchat/christmas/assets/signature.webp") center / contain no-repeat;
+  filter: brightness(0) invert(1) sepia(.21);
+}
+.page a { text-decoration: none; }
+.page a:hover { color: #ffcd8f; }
+.page :focus-visible { outline-color: #df974f; }
+.page button { min-height: 40px; padding: 9px 18px; border: 0; border-radius: 30px; line-height: 1.4; }
+.page button:hover { background: #902731; }
+.page button:disabled { opacity: .55; cursor: default; }
+.page header button { background: transparent; border: 1px solid #ffffff65; }
+.heading { margin: 44px 0 24px; flex-wrap: wrap; }
+.heading a { font-size: .93rem; color: #ffcf97; }
+.heading h1 { margin: 0; font-size: clamp(1.55rem, 4.8vw, 2.35rem); }
+.tabs { justify-content: flex-start; gap: 6px; border-bottom: 1px solid #ffffff36; }
+.tabs a { padding: 9px 13px 11px; font-weight: 600; }
+.tabs a[aria-current] { border-bottom: 3px solid #f3be79; color: #ffcf97; }
+.tools { margin: 18px 0; font-size: .9rem; color: #e8d8c7; }
+.card { background: #fff9ee; padding: clamp(18px,4vw,32px); border-radius: 20px; color: #352d30; margin: 0 0 20px; }
+.card p[role=alert] { color: #902428; }
+.byline { justify-content: flex-start; flex-wrap: wrap; font-size: .9rem; color: #705d51; gap: 8px; }
+.byline strong { color: #a63431; font-size: 1.05rem; }
+.byline span { margin-left: auto; font-weight: 600; }
+.question { margin: 16px 0 24px; font-size: 1.2rem; font-weight: 650; line-height: 1.55; white-space: pre-wrap; }
+.page label { font-weight: 650; font-size: .93rem; }
+.page small { font-weight: 400; color: #705d51; }
+.page textarea { display: block; font: inherit; background: #fffefa; width: 100%; padding: 12px; resize: vertical; border-radius: 12px; border: 1px solid #dac8b0; margin: 6px 0 14px; }
+.actions { justify-content: flex-start; flex-wrap: wrap; font-size: .94rem; }
+.actions button[type=button] { padding: 6px 2px; background: transparent; color: #85423d; font-weight: 550; }
+.actions button[type=button]:hover { text-decoration: underline; }
+.actions button[type=submit] { margin-left: auto; }
+.pager { justify-content: center; gap: 22px; }
+.pager a { padding: 10px; }
+@media (max-width: 480px) {
+  .tabs a { font-size: .88rem; padding-inline: 6px; }
+  .actions { font-size: .83rem; gap: 9px; }
+  .actions button[type=submit] { padding-inline: 12px; }
+  .brand { width: 117px; }
+}

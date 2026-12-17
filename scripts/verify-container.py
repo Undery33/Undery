@@ -155,6 +155,13 @@ def verify(base, expected):
             asset(url)
     print('PASS VRChat home, social links, event, media galleries and bundled assets')
     admin_html, _, _ = html_page('/vrchat/admin')
+    tree_html, _, _ = html_page('/vrchat/christmas')
+    assert 'id="baubles"' in tree_html and read('/vrchat/christmas/assets/tree.webp')[0] == 200
+    assert '크리스마스 답변 관리' in html_page('/christmas/admin')[0]
+    assert read('/api/christmas/admin')[0] == 503, 'CI has no GitHub credentials'
+    for endpoint in ('/api/christmas/admin', '/api/christmas/questions'):
+        assert read(endpoint, method='POST')[0] in (403, 503), endpoint
+        assert read(endpoint + '/extra', method='POST')[0] == 405, endpoint
     assert '관리자' in admin_html, 'VRChat admin must reach Next instead of the static GUI'
     status, _, body = read('/api/vrchat/media')
     assert status == 503 and json.loads(body)['error'] == 'storage_unavailable', 'CI has no gallery database'
