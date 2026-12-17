@@ -117,6 +117,17 @@ for (const path of ["/admin", "/admin/posts", "/admin/settings"]) {
   assert.doesNotMatch(html, /<form/, path);
   assert.equal((await read(path, { method: "POST" })).response.status, 405, `${path} POST`);
 }
+const christmas = await read("/vrchat/christmas");
+assert.equal(christmas.response.status, 200);
+assert.match(christmas.html, /id="baubles"/);
+assert.match(christmas.response.headers.get("content-security-policy") || "", /script-src 'self'/);
+assert.equal((await read("/vrchat/christmas/app.js")).response.status, 200);
+const answers = await read("/christmas/admin");
+assert.equal(answers.response.status, 200);
+assert.match(answers.html, /크리스마스 답변 관리/);
+assert.match(answers.response.headers.get("cache-control") || "", /no-store/);
+assert.equal((await read("/api/christmas/admin")).response.status, adminEnabled ? 401 : 503);
+console.log("PASS Christmas tree, asset, CSP and protected answer page");
 const adminPage = await read("/admin/messages");
 assert.equal(adminPage.response.status, 200);
 assert.match(adminPage.response.headers.get("cache-control") || "", /no-store/);

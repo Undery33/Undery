@@ -71,7 +71,8 @@ class NginxRoutingTests(unittest.TestCase):
 
                         def read(path, method, data=None):
                             request = urllib.request.Request(f'http://127.0.0.1:{port}' + path,
-                                method=method, data=data, headers={'X-Undery-Client-IP': '192.0.2.55'})
+                                method=method, data=data, headers={'X-Undery-Client-IP': '192.0.2.55',
+                                                                  'X-Real-IP': '192.0.2.56'})
                             try:
                                 response = opener.open(request, timeout=5)
                             except urllib.error.HTTPError as error:
@@ -87,6 +88,12 @@ class NginxRoutingTests(unittest.TestCase):
                             self.assertIn('no-store', ','.join(headers.get_all('Cache-Control', [])))
                             self.assertIn('no-referrer', ','.join(headers.get_all('Referrer-Policy', [])))
                             self.assertEqual(seen[-1][2], '192.0.2.55')
+                        for path in ('/vrchat/christmas', '/vrchat/christmas/assets/tree.webp', '/christmas/admin'):
+                            self.assertEqual(read(path, 'GET')[0], 503, path)
+                            self.assertEqual(seen[-1][:2], ('GET', path))
+                        for path in ('/api/christmas/questions', '/api/christmas/admin'):
+                            self.assertEqual(read(path + '?private-query-marker=6', 'POST')[0], 503, path)
+                            self.assertEqual(seen[-1][2], '192.0.2.56')
                         large = b'x' * (1024 * 1024 + 1)
                         self.assertEqual(read('/api/vrchat/media?private-query-marker=4', 'POST', large)[0], 503)
                         self.assertEqual(read('/api/auth/github', 'POST', large)[0], 413)
@@ -97,6 +104,7 @@ class NginxRoutingTests(unittest.TestCase):
                         allowed_count = len(seen)
                         for path in ('/', '/birthday/memo/submit', '/birthday/memo/prepare',
                                      '/api/auth/github/callback', '/api/auth/github/extra',
+                                     '/christmas/admin', '/api/christmas/questions/', '/api/christmas/admin/extra',
                                      '/api/auth/github/', '/admin/messages/entries/extra',
                                      '/vrchat/admin', '/api/vrchat/media/', '/api/vrchat/media/files/test/original'):
                             self.assertEqual(read(path + '?private-query-marker=denied' if path.startswith(('/api/auth/', '/birthday/memo/')) else path, 'POST')[0], 405, path)

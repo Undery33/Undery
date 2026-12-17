@@ -96,12 +96,16 @@ function setCookie(response: Response, config: AdminAuthConfig, kind: "login" | 
 
 function redirect(location: string) { return new Response(null, { status: 303, headers: { ...memoHeaders, Location: location } }); }
 
-const vrchatAdmin = "/vrchat/admin";
-const birthdayAdmin = "/admin/messages";
-const vrchatStatePrefix = "vrchat.";
+// Only these fixed destinations can be encoded in the browser-bound state.
+const adminSections = [
+  { key: "vrchat", prefix: "vrchat.", page: "/vrchat/admin" },
+  { key: "christmas", prefix: "christmas.", page: "/christmas/admin" },
+];
+const defaultSection = { prefix: "", page: "/admin/messages" };
 
-function adminDestination(request: Request) {
-  return new URL(request.url).searchParams.get("section") === "vrchat" ? vrchatAdmin : birthdayAdmin;
+function adminSection(request: Request) {
+  const section = new URL(request.url).searchParams.get("section");
+  return adminSections.find(entry => entry.key === section) ?? defaultSection;
 }
 
 /** Database counters prevent concurrent processes or restarts from bypassing throttling. */
@@ -123,7 +127,7 @@ export async function startAdminLogin(request: Request) {
   if (!sameAdminOrigin(request.headers, config.origin)) throw new MemoError("forbidden_origin", 403, "허용되지 않은 요청입니다.");
   await limitLogin(request);
   // Include the entry point in the opaque state whose full hash is bound to this browser.
-  const state = (adminDestination(request) === vrchatAdmin ? vrchatStatePrefix : "") + token();
+  const state = adminSection(request).prefix + token();
   const browser = token(), verifier = token();
   const pool = getBirthdayMemoPool();
   await pool.query(`DELETE FROM public."AdminLoginAttempt" WHERE "expiresAt" <= (now() AT TIME ZONE 'UTC')`);
@@ -192,13 +196,13 @@ export async function finishAdminLogin(request: Request) {
   const config = configured();
   const url = new URL(request.url);
   const state = url.searchParams.get("state") ?? "", code = url.searchParams.get("code") ?? "";
-  const forVrchat = state.startsWith(vrchatStatePrefix);
-  const destination = config.origin + (forVrchat ? vrchatAdmin : birthdayAdmin);
+  const section = adminSections.find(entry => state.startsWith(entry.prefix)) ?? defaultSection;
+  const destination = config.origin + section.page;
   const response = redirect(destination + "?error=login");
   setCookie(response, config, "login", "", 0);
   const browser = readCookie(request.headers, adminCookieName("login", config.secure));
   if (url.searchParams.getAll("state").length !== 1 || url.searchParams.getAll("code").length !== 1 ||
-      !tokenPattern.test(forVrchat ? state.slice(vrchatStatePrefix.length) : state) ||
+      !tokenPattern.test(state.slice(section.prefix.length)) ||
       !browser || !code || code.length > 512 || url.searchParams.has("error")) return response;
   try {
     const pool = getBirthdayMemoPool();
@@ -244,7 +248,7 @@ export async function logoutAdmin(request: Request) {
     throw new MemoError("invalid_csrf", 403, "로그인 상태를 새로 확인한 뒤 다시 시도해 주세요.");
   }
   await getBirthdayMemoPool().query(`DELETE FROM public."AdminSession" WHERE "tokenHash"=$1 AND "githubUserId"=$2`, [session.tokenHash, config.ownerId]);
-  const destination = adminDestination(request);
+  const destination = adminSection(request).page;
   const response = request.headers.get("accept") === "application/json"
     ? memoJson({ ok: true, redirectTo: destination }) : redirect(config.origin + destination);
   setCookie(response, config, "session", "", 0);

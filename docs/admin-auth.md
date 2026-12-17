@@ -17,6 +17,8 @@
 
 ## 경로와 보안 계약
 
+- [크리스마스 질문 관리](christmas.md)는 `/christmas/admin`에서 같은 소유자 인증을 사용합니다. 로그인과 로그아웃에 `?section=christmas`를 지정하면 해당 관리 화면으로 돌아옵니다.
+
 - 관리자 화면은 `/birthday/memo/admin`과 `/vrchat/admin`입니다. 설정된 경우 `/admin`은 메시지 관리로 이동합니다. VRChat 화면은 로그인과 로그아웃 요청에 `?section=vrchat`을 사용하며 서버가 정한 고정 경로로 돌아옵니다. 로그인 시작 위치는 브라우저에 바인딩된 state의 해시에 포함됩니다.
 - 로그인 시작: 같은 origin의 `fetch`에서 `POST /api/auth/github`, `credentials: same-origin`, `Accept: application/json`. 성공 JSON의 `redirectTo`는 서버가 생성한 GitHub 인증 URL이며 브라우저가 그 주소로 이동합니다.
 - callback: `GET /api/auth/github/callback`. state·로그인 브라우저 쿠키·만료 시간을 함께 검사하고 PostgreSQL `DELETE ... RETURNING`으로 한 번만 소비합니다. HEAD로 state를 소비하지 않습니다.

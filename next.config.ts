@@ -13,6 +13,9 @@ const config: NextConfig = {
     "/api/health": ["./build-info.json"],
   },
   poweredByHeader: false,
+  async rewrites() {
+    return [{ source: "/vrchat/christmas", destination: "/vrchat/christmas/index.html" }];
+  },
   async headers() {
     return [
       {
@@ -25,6 +28,9 @@ const config: NextConfig = {
         ],
       },
       { source: "/portfolio/:path*", headers: [noIndex] },
+      { source: "/christmas/admin/:path*", headers: [noIndex, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "no-store" }] },
+      { source: "/vrchat/christmas/:path*", headers: [noIndex, { key: "Cache-Control", value: "no-cache" },
+        { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'" }] },
       { source: "/admin/:path*", headers: [noIndex] },
       { source: "/vrchat/admin", headers: [noIndex, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "no-store" }] },
       { source: "/api/auth/:path*", headers: [noIndex, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "no-store" }] },

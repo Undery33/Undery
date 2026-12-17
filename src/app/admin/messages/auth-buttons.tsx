@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-type AdminButtonProps = { section?: "vrchat"; className?: string };
+type AdminButtonProps = { section?: "vrchat" | "christmas"; className?: string };
 
 function AuthButton({ action, csrfToken, className, section }: AdminButtonProps & { action: "login" | "logout"; csrfToken?: string }) {
   const [busy, setBusy] = useState(false);
@@ -14,7 +14,7 @@ function AuthButton({ action, csrfToken, className, section }: AdminButtonProps 
       // A no-referrer document can give native POST forms an opaque Origin.
       // Fetch preserves the exact same-origin checks used by message changes.
       const endpoint = action === "login" ? "/api/auth/github" : "/api/auth/logout";
-      const response = await fetch(endpoint + (section === "vrchat" ? "?section=vrchat" : ""), {
+      const response = await fetch(endpoint + (section ? "?section=" + section : ""), {
         method: "POST", credentials: "same-origin", redirect: "error",
         headers: { Accept: "application/json", "Content-Type": action === "login" ? "application/json" : "application/x-www-form-urlencoded" },
         body: action === "login" ? "{}" : new URLSearchParams({ csrfToken: csrfToken ?? "" }),
@@ -26,7 +26,7 @@ function AuthButton({ action, csrfToken, className, section }: AdminButtonProps 
         if (target.origin !== "https://github.com" || target.pathname !== "/login/oauth/authorize" || target.username || target.password) throw new Error("로그인 주소를 확인하지 못했습니다.");
         window.location.assign(target.href);
       } else {
-        const page = section === "vrchat" ? "/vrchat/admin" : "/admin/messages";
+        const page = section === "christmas" ? "/christmas/admin" : section === "vrchat" ? "/vrchat/admin" : "/admin/messages";
         if (result.redirectTo !== page) throw new Error("이동할 화면을 확인하지 못했습니다.");
         // Discard the authenticated document and in-memory drafts after revocation.
         window.location.assign(page);
