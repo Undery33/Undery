@@ -2447,6 +2447,11 @@
     }
   },
   "6f4c3dfc759ee71279a2758149a8ccfce1ac8c24650ca5af297c7beb5e3d878b": {
+    "original": {
+      "mime": "video/mp4",
+      "sha256": "725eab13ae6eb0b202434456fb4fd53aa70e8c77e7025ab4e60e16fda3449fad",
+      "size": 33516164
+    },
     "thumbnail": {
       "mime": "image/webp",
       "sha256": "e3850b3c2c32b4e03d71a7173374235e7276b5c3ee028659f1767089eca739b6",
@@ -4879,6 +4884,11 @@
     }
   },
   "dde5c72eca4f79a8908c7f216c34a3d86a61dd90cfa7b3cf82ff25dad1bef44a": {
+    "original": {
+      "mime": "video/mp4",
+      "sha256": "87ad98e98486c98ebcb83716dee9ef22ec6b532c4c19ff2c5744e4480340735e",
+      "size": 136352119
+    },
     "thumbnail": {
       "mime": "image/webp",
       "sha256": "95d385ecbacde59926e65bad76edd3f96a965553e6cae46979342a637d8899fd",
@@ -5097,6 +5107,11 @@
     }
   },
   "e961371d081f05b84d18472a641a4716273eebe846a7fc576b9338b11001b9d9": {
+    "original": {
+      "mime": "video/mp4",
+      "sha256": "4d111e0e6efcb13a3b92276c136f7abfb67ffd6c40846fe92e076773bbb5dd30",
+      "size": 53716428
+    },
     "thumbnail": {
       "mime": "image/webp",
       "sha256": "24b63137b18f55d35797bef753a3bb6166f5dc24745ce5ccc6985ea740955782",

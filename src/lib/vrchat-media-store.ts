@@ -4,6 +4,8 @@ import { isAbsolute, join } from "node:path";
 import type { Pool } from "pg";
 import { getBirthdayMemoPool } from "./birthday-memo-store";
 import { MemoError } from "./birthday-memo-validation";
+import { requestHash, uploadedId } from "./vrchat-s3-record";
+import { galleryWriter, productionRoot, storePair } from "./vrchat-s3-write";
 import { inspectMedia } from "./vrchat-media-inspect";
 import { checkUploadHeaders, receiveMedia } from "./vrchat-media-upload";
 
@@ -18,7 +20,7 @@ const publicColumns = "id,type,alt,width,height,to_char(taken_on,'YYYY-MM-DD') A
   "coalesce(static_thumbnail,'/api/vrchat/media/files/'||id||'/thumbnail') AS thumbnail";
 
 export function mediaDirectory() {
-  const directory = process.env.VRCHAT_MEDIA_DIR || "/var/lib/undery/vrchat-media";
+  const directory = process.env.VRCHAT_MEDIA_DIR || productionRoot;
   if (!isAbsolute(directory)) throw new Error("The gallery requires an absolute storage path");
   return directory;
 }
@@ -41,8 +43,8 @@ export class GalleryStore {
   }
 
   async file(id: string) {
-    const rows = await this.pool.query<{ mime: string; type: GalleryItem["type"]; tags: string[] }>(
-      "SELECT mime,type,tags FROM " + this.table + " WHERE id=$1 AND request_id IS NOT NULL AND deleted_at IS NULL", [id]);
+    const rows = await this.pool.query<{ mime: string; type: GalleryItem["type"]; tags: string[]; fingerprint: string }>(
+      "SELECT mime,type,tags,fingerprint FROM " + this.table + " WHERE id=$1 AND request_id IS NOT NULL AND deleted_at IS NULL", [id]);
     return rows.rows[0];
   }
 
@@ -77,20 +79,28 @@ export class GalleryStore {
         if (existing.rows.length) {
           const { fingerprint: savedFingerprint, deleted_at, ...item } = existing.rows[0];
           if (deleted_at) throw new MemoError("photo_removed", 410, "갤러리에서 삭제한 사진입니다.");
-          if (savedFingerprint !== fingerprint) throw new MemoError("upload_conflict", 409, "이미 다른 파일 또는 정보로 등록한 요청입니다.");
+          if (requestHash(savedFingerprint) !== fingerprint) throw new MemoError("upload_conflict", 409, "이미 다른 파일 또는 정보로 등록한 요청입니다.");
           await db.query("COMMIT");
           return { item, created: false };
         }
-        const id = randomUUID();
-        const published = join(this.root, id);
-        await rename(stage, published);
-        cleanup = published;
+        const writer = await galleryWriter(this.root);
+        const id = writer ? uploadedId(requestId, fingerprint) : randomUUID();
+        let record = fingerprint;
+        if (writer) {
+          record = await storePair(writer, stage, id, fingerprint,
+            { sha256: form.sha256, size: form.bytes, mime: info.mime }, request.signal);
+        } else {
+          // Local development and isolated test directories only.
+          const published = join(this.root, id);
+          await rename(stage, published);
+          cleanup = published;
+        }
         const added = await db.query<GalleryItem>("INSERT INTO " + this.table +
           " (id,request_id,fingerprint,type,mime,alt,width,height,taken_on,tags) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING " + publicColumns,
-          [id, requestId, fingerprint, info.type, info.mime, alt, info.width, info.height, date, form.tags]);
-        // An interrupted COMMIT can have succeeded. Keep its completed files so a
-        // retry either finds a usable row or safely starts a new upload.
-        cleanup = null;
+          [id, requestId, record, info.type, info.mime, alt, info.width, info.height, date, form.tags]);
+        // A lost COMMIT response can still mean success. Only the temporary
+        // input is discarded for S3. Local test files must survive the commit.
+        if (!writer) cleanup = null;
         await db.query("COMMIT");
         return { item: added.rows[0], created: true };
       } catch (error) {

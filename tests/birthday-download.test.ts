@@ -8,7 +8,7 @@ import { GET } from "@/app/api/vrchat/birthday/download/route";
 
 const mocks = vi.hoisted(() => ({ photos: vi.fn(), directory: vi.fn() }));
 vi.mock("@/lib/birthday-album", () => ({ birthdayPhotos: mocks.photos }));
-vi.mock("@/lib/vrchat-media-store", () => ({ mediaDirectory: mocks.directory }));
+vi.mock("@/lib/vrchat-media-store", () => ({ mediaDirectory: mocks.directory, getGalleryStore: () => ({ file: async () => undefined }) }));
 const route = "https://undery.link/api/vrchat/birthday/download";
 const photos = ["한글.png", "second.png"].map((alt, i) => ({ id: randomUUID(), alt, bytes: Uint8Array.of(i, 137, 80, 78, 71) }));
 let root: string;
