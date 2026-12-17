@@ -6,6 +6,8 @@ import { unzipSync } from "fflate";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { galleryFile } from "@/lib/vrchat-media-http";
 import { GET as download } from "@/app/api/vrchat/birthday/download/route";
+import { GET as image } from "@/app/api/site-image/route";
+import { GET as banner } from "@/app/api/vrchat/birthday/banner/route";
 
 const f = vi.hoisted(() => ({
   video: "00000000-0000-4000-8000-000000000001",
@@ -23,6 +25,10 @@ vi.mock("@/lib/vrchat-media-pilot.json", async () => {
   return { default: {
     [hash("video:" + f.video)]: { original: { size: 10, mime: "video/mp4", sha256: hash("0123456789") }, thumbnail },
     [hash("birthday:" + f.photo)]: { original: image, thumbnail },
+    [hash("static:/vrchat/assets/avatar.png")]: { original: image },
+    [hash("static:/_next/static/media/docker.test.svg")]: { original: { ...image, mime: "image/svg+xml" } },
+    [hash("static:/vrchat/christmas/assets/tree.webp")]: { original: thumbnail },
+    [hash("gallery:" + f.local)]: { thumbnail },
   } };
 });
 
@@ -70,17 +76,21 @@ it("checks publication before contacting the CDN and leaves unlisted IDs and cha
   expect(f.fetch).not.toHaveBeenCalled();
 });
 
-it("redirects only the checked variant to the fixed origin and never propagates credentials", async () => {
-  f.fetch.mockResolvedValueOnce(new Response(null, { headers: original }));
+it("streams the verified variant without disclosing the upstream URL or forwarding credentials", async () => {
+  f.fetch.mockResolvedValueOnce(new Response("0123456789", { headers: { ...original, "x-amz-version-id": "private" } }));
   const r = await galleryFile(request({ headers: { Cookie: "private", Authorization: "private" } }), f.video, "original");
-  expect(r.status).toBe(307);
+  expect(r.status).toBe(200);
   expect(r.headers.get("cache-control")).toBe("no-store");
-  expect(r.headers.get("location")).toBe(cdn + digest(f.video) + "/original-" + digest("0123456789"));
-  expect(f.fetch).toHaveBeenCalledWith(r.headers.get("location"),
-    expect.objectContaining({ method: "HEAD", redirect: "error", cache: "no-store", headers: {} }));
-  f.fetch.mockResolvedValueOnce(new Response(null, { headers: meta("img", "image/webp") }));
+  expect(r.headers.get("location")).toBeNull();
+  expect(r.headers.get("x-amz-version-id")).toBeNull();
+  expect(await r.text()).toBe("0123456789");
+  expect(f.fetch).toHaveBeenCalledWith(cdn + digest(f.video) + "/original-" + digest("0123456789"),
+    expect.objectContaining({ method: "GET", redirect: "error", cache: "no-store", headers: {} }));
+  f.fetch.mockResolvedValueOnce(new Response("img", { headers: meta("img", "image/webp") }));
   const thumb = await galleryFile(request(), f.video, "thumbnail");
-  expect(thumb.headers.get("location")).toBe(cdn + digest(f.video) + "/thumbnail-" + digest("img"));
+  expect(thumb.headers.get("location")).toBeNull();
+  expect(thumb.status).toBe(200);
+  expect(await thumb.text()).toBe("img");
 });
 
 it("retains HEAD, normalized partial video ranges and local 416 responses", async () => {
@@ -120,6 +130,63 @@ it("uses the local copy for an unavailable, mismatched or incorrectly ranged CDN
   const range = await galleryFile(request({ headers: { Range: "bytes=0-2" } }), f.video, "original");
   expect(await range.text()).toBe("abc");
   expect(range.status).toBe(206);
+});
+
+it("serves the birthday banner through the same publication guard without redirects", async () => {
+  f.photos.mockResolvedValue([{ id: f.photo, alt: "VRChat_2026-11-22_02-48-17.447_3840x2160.png" }]);
+  f.file.mockResolvedValueOnce({ type: "photo", mime: "image/png", tags: ["birthday"] });
+  f.fetch.mockResolvedValueOnce(new Response("photo", { headers: meta("photo", "image/png") }));
+  const result = await banner(request());
+  expect(result.status).toBe(200);
+  expect(result.headers.get("location")).toBeNull();
+  expect(await result.text()).toBe("photo");
+  f.file.mockResolvedValueOnce(undefined);
+  expect((await banner(request())).status).toBe(404);
+  expect(f.fetch).toHaveBeenCalledTimes(1);
+});
+
+it("allows a photo thumbnail independently of its original and rejects foreign categories", async () => {
+  f.file.mockResolvedValue({ type: "photo", mime: "image/png", tags: [] });
+  f.fetch.mockResolvedValueOnce(new Response("img", { headers: meta("img", "image/webp") }));
+  expect(await (await galleryFile(request(), f.local, "thumbnail")).text()).toBe("img");
+  expect(await (await galleryFile(request(), f.local, "original")).text()).toBe("local");
+  f.file.mockResolvedValueOnce({ type: "photo", mime: "image/png", tags: ["birthday-art"] });
+  expect(await (await galleryFile(request(), f.local, "original")).text()).toBe("local");
+  expect(f.fetch).toHaveBeenCalledTimes(1);
+});
+
+const staticRequest = (path: string, headers?: HeadersInit, extra = "") =>
+  new Request("https://undery.link/api/site-image?path=" + encodeURIComponent(path) + extra, { headers });
+
+it("checks exact static paths, omits viewer secrets and restricts active SVG content", async () => {
+  for (const [path, content, mime] of [
+    ["/vrchat/assets/avatar.png", "photo", "image/png"],
+    ["/_next/static/media/docker.test.svg", "photo", "image/svg+xml"],
+    ["/vrchat/christmas/assets/tree.webp", "img", "image/webp"],
+  ]) {
+    f.fetch.mockResolvedValueOnce(new Response(content, { headers: meta(content, mime) }));
+    const result = await image(staticRequest(path, { Cookie: "private", Authorization: "private" }));
+    expect(result.status).toBe(200);
+    expect(result.headers.get("X-Media-Source")).toBe("storage");
+    expect(result.headers.get("Location")).toBeNull();
+    if (mime === "image/svg+xml") expect(result.headers.get("Content-Security-Policy")).toContain("sandbox");
+    expect(await result.text()).toBe(content);
+    expect(f.fetch).toHaveBeenLastCalledWith(cdn + digest(path) + "/original-" + digest(content),
+      expect.objectContaining({ headers: {}, redirect: "error" }));
+  }
+});
+
+it("never fetches arbitrary paths, ambiguous inputs or invalid ranges", async () => {
+  const path = "/vrchat/assets/avatar.png";
+  for (const key of ["", "/vrchat/assets/other.png", "/vrchat/assets/../avatar.png", "//example.test/a.png",
+    "https://example.test/image", "/api/vrchat/media", "/vrchat/assets/test.js", "/favicon.ico"]) {
+    expect((await image(staticRequest(key))).status).toBe(503);
+  }
+  expect((await image(staticRequest(path, {}, "&path=" + path))).status).toBe(503);
+  expect((await image(staticRequest(path, { Range: "bytes=5-" }))).status).toBe(416);
+  expect(f.fetch).not.toHaveBeenCalled();
+  f.fetch.mockRejectedValueOnce(new Error("unavailable"));
+  expect((await image(staticRequest(path))).status).toBe(503);
 });
 
 const zip = (ids?: string) => download(new Request("https://undery.link/api/vrchat/birthday/download" +

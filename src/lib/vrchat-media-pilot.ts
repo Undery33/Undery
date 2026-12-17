@@ -5,12 +5,12 @@ import manifest from "./vrchat-media-pilot.json";
 type Variant = "original" | "thumbnail";
 type Asset = { mime: string; size: number; sha256: string };
 type Remote = Asset & { url: string };
-const approved: Record<string, Record<Variant, Asset>> = manifest;
+const approved: Record<string, Partial<Record<Variant, Asset>>> = manifest;
 const digest = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 
 // Only these pre-verified public objects have a CDN copy. Never construct a URL
 // from an arbitrary request path, or automatically opt new uploads into the pilot.
-function asset(id: string, group: "birthday" | "video", variant: Variant): Remote | undefined {
+function asset(id: string, group: "birthday" | "video" | "gallery" | "birthday-art" | "static", variant: Variant): Remote | undefined {
   if (process.env.VRCHAT_MEDIA_PILOT === "off") return;
   const record = approved[digest(group + ":" + id)]?.[variant];
   if (!record) return;
@@ -19,11 +19,21 @@ function asset(id: string, group: "birthday" | "video", variant: Variant): Remot
 }
 
 export function publicPilotFile(id: string, variant: Variant, item: { type: string; tags: string[]; mime: string }) {
-  const birthday = item.type === "photo" && item.tags.includes("birthday");
-  const video = item.type === "video" && !item.tags.some(tag => tag === "birthday" || tag === "birthday-art");
-  if (!birthday && !video) return;
-  const file = asset(id, birthday ? "birthday" : "video", variant);
+  if (item.type !== "photo" && item.type !== "video") return;
+  const birthday = item.tags.includes("birthday");
+  const art = item.tags.includes("birthday-art");
+  if (item.type === "video" && (birthday || art)) return;
+  const group = item.type === "video" ? "video" : birthday ? "birthday" : art ? "birthday-art" : "gallery";
+  const file = asset(id, group, variant);
   if (file?.mime === (variant === "thumbnail" ? "image/webp" : item.mime)) return file;
+}
+
+// Only entries present in the checked-in manifest can result in an upstream
+// request. A URL, arbitrary bucket key or filesystem path cannot be supplied.
+export function staticImage(path: string) {
+  if (!/^\/(?:favicon\.ico|(?:_next\/static\/media|vrchat\/(?:christmas\/)?assets)\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:ico|png|webp|svg|jpg|jpeg|avif|gif))$/u.test(path)) return;
+  const file = asset(path, "static", "original");
+  if (file?.mime.startsWith("image/")) return file;
 }
 
 function matches(response: Response, file: Remote, range?: [number, number]) {
@@ -35,32 +45,29 @@ function matches(response: Response, file: Remote, range?: [number, number]) {
     && (!range || h.get("content-range") === "bytes " + range.join("-") + "/" + file.size);
 }
 
-// Check availability before redirecting. Preserve the API's immediate HEAD and
-// 206 responses for clients that don't follow redirects. Forward no cookies.
+// Keep the browser on the site origin. Only a normalized Range may leave the
+// backend. No viewer credentials go upstream and storage headers stay private.
 export async function servePilotFile(request: Request, file: Remote, range: [number, number] | null) {
   const part = request.method === "GET" && range ? range : undefined;
   const deadline = new AbortController();
   const timer = setTimeout(() => deadline.abort(), 2500);
   try {
     const response = await fetch(file.url, {
-      method: part ? "GET" : "HEAD", cache: "no-store", redirect: "error",
+      method: request.method === "HEAD" ? "HEAD" : "GET", cache: "no-store", redirect: "error",
       signal: AbortSignal.any([request.signal, deadline.signal]),
       headers: part ? { Range: "bytes=" + part.join("-") } : {},
     });
-    if (!matches(response, file, part) || (part && !response.body)) {
+    if (!matches(response, file, part) || (request.method !== "HEAD" && !response.body)) {
       await response.body?.cancel();
       return;
     }
     const headers = new Headers({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-    if (request.method === "GET" && !range) {
-      headers.set("Location", file.url);
-      return new Response(null, { status: 307, headers });
-    }
+    headers.set("X-Media-Source", "storage");
     headers.set("Content-Type", file.mime);
     headers.set("Accept-Ranges", "bytes");
     headers.set("Content-Length", String(range ? range[1] - range[0] + 1 : file.size));
     if (range) headers.set("Content-Range", "bytes " + range.join("-") + "/" + file.size);
-    return new Response(part ? response.body : null, { status: range ? 206 : 200, headers });
+    return new Response(request.method === "HEAD" ? null : response.body, { status: range ? 206 : 200, headers });
   } catch {
     // A missing object, timeout or invalid response must leave the local copy usable.
     return;
