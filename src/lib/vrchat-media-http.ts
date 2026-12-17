@@ -44,10 +44,13 @@ export async function galleryFile(request: Request, id: string, variant: string)
     const pilot = publicPilotFile(id, variant, item);
     if (pilot) {
       const range = rangeHeader ? byteRange(rangeHeader, pilot.size) : null;
-      if (!rangeHeader || range) {
-        const remote = await servePilotFile(request, pilot, range);
-        if (remote) return remote;
+      if (rangeHeader && !range) {
+        return new Response(null, { status: 416, headers: {
+          ...noStore, "Accept-Ranges": "bytes", "Content-Range": "bytes */" + pilot.size,
+        } });
       }
+      const remote = await servePilotFile(request, pilot, range);
+      if (remote) return remote;
     }
     const file = await open(join(mediaDirectory(), id, variant === "original" ? "original" : "thumbnail.webp"), "r");
     let streamOwnsFile = false;
