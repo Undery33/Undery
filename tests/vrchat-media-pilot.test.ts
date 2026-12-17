@@ -85,7 +85,7 @@ it("streams the verified variant without disclosing the upstream URL or forwardi
   expect(r.headers.get("x-amz-version-id")).toBeNull();
   expect(await r.text()).toBe("0123456789");
   expect(f.fetch).toHaveBeenCalledWith(cdn + digest(f.video) + "/original-" + digest("0123456789"),
-    expect.objectContaining({ method: "GET", redirect: "error", cache: "no-store", headers: {} }));
+    expect.objectContaining({ method: "GET", redirect: "error", cache: "no-store", headers: { "Accept-Encoding": "identity" } }));
   f.fetch.mockResolvedValueOnce(new Response("img", { headers: meta("img", "image/webp") }));
   const thumb = await galleryFile(request(), f.video, "thumbnail");
   expect(thumb.headers.get("location")).toBeNull();
@@ -106,7 +106,7 @@ it("retains HEAD, normalized partial video ranges and local 416 responses", asyn
   expect(range.status).toBe(206);
   expect(range.headers.get("content-range")).toBe("bytes 7-9/10");
   expect(await range.text()).toBe("789");
-  expect(f.fetch.mock.calls[1][1].headers).toEqual({ Range: "bytes=7-9" });
+  expect(f.fetch.mock.calls[1][1].headers).toEqual({ "Accept-Encoding": "identity", Range: "bytes=7-9" });
   const invalid = await galleryFile(request({ headers: { Range: "bytes=11-" } }), f.video, "original");
   expect(invalid.status).toBe(416);
   expect(f.fetch).toHaveBeenCalledTimes(2);
@@ -172,7 +172,7 @@ it("checks exact static paths, omits viewer secrets and restricts active SVG con
     if (mime === "image/svg+xml") expect(result.headers.get("Content-Security-Policy")).toContain("sandbox");
     expect(await result.text()).toBe(content);
     expect(f.fetch).toHaveBeenLastCalledWith(cdn + digest(path) + "/original-" + digest(content),
-      expect.objectContaining({ headers: {}, redirect: "error" }));
+      expect.objectContaining({ headers: { "Accept-Encoding": "identity" }, redirect: "error" }));
   }
 });
 

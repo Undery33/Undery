@@ -9,7 +9,7 @@ const approved: Record<string, Partial<Record<Variant, Asset>>> = manifest;
 const digest = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 
 // Only these pre-verified public objects have a CDN copy. Never construct a URL
-// from an arbitrary request path, or automatically opt new uploads into the pilot.
+// from an arbitrary request path, or automatically opt new uploads into the published list.
 function asset(id: string, group: "birthday" | "video" | "gallery" | "birthday-art" | "static", variant: Variant): Remote | undefined {
   if (process.env.VRCHAT_MEDIA_PILOT === "off") return;
   const record = approved[digest(group + ":" + id)]?.[variant];
@@ -55,7 +55,7 @@ export async function servePilotFile(request: Request, file: Remote, range: [num
     const response = await fetch(file.url, {
       method: request.method === "HEAD" ? "HEAD" : "GET", cache: "no-store", redirect: "error",
       signal: AbortSignal.any([request.signal, deadline.signal]),
-      headers: part ? { Range: "bytes=" + part.join("-") } : {},
+      headers: { "Accept-Encoding": "identity", ...(part ? { Range: "bytes=" + part.join("-") } : {}) },
     });
     if (!matches(response, file, part) || (request.method !== "HEAD" && !response.body)) {
       await response.body?.cancel();
@@ -79,7 +79,8 @@ export async function servePilotFile(request: Request, file: Remote, range: [num
 async function verifiedPhoto(file: Remote, signal: AbortSignal) {
   try {
     const response = await fetch(file.url, {
-      cache: "no-store", redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+      cache: "no-store", redirect: "error", headers: { "Accept-Encoding": "identity" },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
     });
     if (!matches(response, file) || !response.body) {
       await response.body?.cancel();
@@ -104,7 +105,7 @@ async function verifiedPhoto(file: Remote, signal: AbortSignal) {
   }
 }
 
-// Verify the whole pilot image before yielding its first ZIP chunk. At most one
+// Verify each remote image before yielding its first ZIP chunk. At most one
 // concurrent archive holds a remote image. All others stream from local storage.
 let readingPhoto = false;
 export async function* birthdayOriginal(id: string, localPath: string, signal: AbortSignal) {
