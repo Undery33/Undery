@@ -1,0 +1,26 @@
+{
+  "afe95d4b311961267378c4365434c4605b69f936d101e39c152b2c0b278ccc70": {
+    "original": {
+      "size": 8927892,
+      "mime": "image/png",
+      "sha256": "87b7cdacb06accb2be18a960d16d4e5d342c259799d7db1504aa55770f02092e"
+    },
+    "thumbnail": {
+      "size": 26060,
+      "mime": "image/webp",
+      "sha256": "926b931348232aeccfede07bb815461f6a68d1aed53fdeab31c4655973d1949c"
+    }
+  },
+  "4897818eb620c2e77b2c14bbc67d4db3eab6557e1246848d3c3b71b2e23a866b": {
+    "original": {
+      "size": 26430932,
+      "mime": "video/mp4",
+      "sha256": "563663d6a431767a29e6be6d6f6c82e648a6f360c9ec179989c713d9bb4f9206"
+    },
+    "thumbnail": {
+      "size": 19554,
+      "mime": "image/webp",
+      "sha256": "67715c191308f0799248d9a6595e110c6ea1700a0987f8137d027bee6f4c8fea"
+    }
+  }
+}

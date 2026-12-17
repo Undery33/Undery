@@ -41,7 +41,8 @@ export class GalleryStore {
   }
 
   async file(id: string) {
-    const rows = await this.pool.query<{ mime: string }>("SELECT mime FROM " + this.table + " WHERE id=$1 AND request_id IS NOT NULL AND deleted_at IS NULL", [id]);
+    const rows = await this.pool.query<{ mime: string; type: GalleryItem["type"]; tags: string[] }>(
+      "SELECT mime,type,tags FROM " + this.table + " WHERE id=$1 AND request_id IS NOT NULL AND deleted_at IS NULL", [id]);
     return rows.rows[0];
   }
 

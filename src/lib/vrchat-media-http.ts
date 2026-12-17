@@ -2,6 +2,7 @@ import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { MemoError } from "./birthday-memo-validation";
+import { publicPilotFile, servePilotFile } from "./vrchat-media-pilot";
 import { getGalleryStore, mediaDirectory } from "./vrchat-media-store";
 import { uuidPattern } from "./vrchat-media-upload";
 
@@ -39,13 +40,22 @@ export async function galleryFile(request: Request, id: string, variant: string)
   try {
     const item = await getGalleryStore().file(id);
     if (!item) return missing();
+    const rangeHeader = request.headers.get("range");
+    const pilot = publicPilotFile(id, variant, item);
+    if (pilot) {
+      const range = rangeHeader ? byteRange(rangeHeader, pilot.size) : null;
+      if (!rangeHeader || range) {
+        const remote = await servePilotFile(request, pilot, range);
+        if (remote) return remote;
+      }
+    }
     const file = await open(join(mediaDirectory(), id, variant === "original" ? "original" : "thumbnail.webp"), "r");
     let streamOwnsFile = false;
     try {
       const size = (await file.stat()).size;
       const headers = new Headers({ "Content-Type": variant === "original" ? item.mime : "image/webp",
-        "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" });
-      const rangeHeader = request.headers.get("range");
+        "Accept-Ranges": "bytes", "Cache-Control": pilot ? "no-store" : "public, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff" });
       const range = rangeHeader ? byteRange(rangeHeader, size) : null;
       if (rangeHeader && !range) {
         headers.set("Content-Range", "bytes */" + size);
