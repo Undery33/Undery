@@ -209,3 +209,14 @@ it.each(["wrong", "cut", "oversize"])("rejects %s CDN bytes before writing to ZI
   const files = unzipSync(new Uint8Array(await (await zip(f.photo)).arrayBuffer()));
   expect(Buffer.from(files["생일.png"]).toString()).toBe("local");
 });
+
+it("serves concurrent birthday archives without a local copy", async () => {
+  await rm(join(root, f.photo, "original"));
+  f.fetch.mockImplementation(async () => new Response("photo", { headers: meta("photo", "image/png") }));
+  const archives = await Promise.all([zip(f.photo), zip(f.photo)]);
+  const bodies = await Promise.all(archives.map(response => response.arrayBuffer()));
+  for (const body of bodies) {
+    expect(Buffer.from(unzipSync(new Uint8Array(body))["생일.png"]).toString()).toBe("photo");
+  }
+  expect(f.fetch).toHaveBeenCalledTimes(2);
+});

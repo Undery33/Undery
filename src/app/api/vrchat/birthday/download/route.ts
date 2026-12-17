@@ -2,8 +2,8 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { Zip, ZipPassThrough } from "fflate";
 import { birthdayPhotos, type BirthdayPhoto } from "@/lib/birthday-album";
-import { mediaDirectory } from "@/lib/vrchat-media-store";
-import { birthdayOriginal } from "@/lib/vrchat-media-pilot";
+import { getGalleryStore, mediaDirectory } from "@/lib/vrchat-media-store";
+import { birthdayOriginal, publicPilotFile } from "@/lib/vrchat-media-pilot";
 import { galleryFailure } from "@/lib/vrchat-media-http";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +22,12 @@ async function* archive(photos: BirthdayPhoto[], signal: AbortSignal) {
       const entry = new ZipPassThrough(name);
       zip.add(entry);
       const path = join(mediaDirectory(), photo.id, "original");
-      for await (const chunk of birthdayOriginal(photo.id, path, signal)) {
+      const uploaded = async () => {
+        const row = await getGalleryStore().file(photo.id);
+        return row?.type === "photo" && row.tags.includes("birthday")
+          ? publicPilotFile(photo.id, "original", row) : undefined;
+      };
+      for await (const chunk of birthdayOriginal(photo.id, path, signal, uploaded)) {
         entry.push(chunk as Buffer);
         yield* pending;
         pending = [];

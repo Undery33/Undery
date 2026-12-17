@@ -1,9 +1,8 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import manifest from "./vrchat-media-pilot.json";
+import { decodeRecord, uploadKey, type Variant, type Asset } from "./vrchat-s3-record";
 
-type Variant = "original" | "thumbnail";
-type Asset = { mime: string; size: number; sha256: string };
 type Remote = Asset & { url: string };
 const approved: Record<string, Partial<Record<Variant, Asset>>> = manifest;
 const digest = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
@@ -18,11 +17,16 @@ function asset(id: string, group: "birthday" | "video" | "gallery" | "birthday-a
   return { ...record, url };
 }
 
-export function publicPilotFile(id: string, variant: Variant, item: { type: string; tags: string[]; mime: string }) {
+export function publicPilotFile(id: string, variant: Variant, item: { type: string; tags: string[]; mime: string; fingerprint?: string }) {
   if (item.type !== "photo" && item.type !== "video") return;
   const birthday = item.tags.includes("birthday");
   const art = item.tags.includes("birthday-art");
   if (item.type === "video" && (birthday || art)) return;
+  const stored = decodeRecord(item.fingerprint, item.type, item.mime);
+  if (stored) {
+    const file = stored[variant];
+    return { ...file, url: "https://media.undery.link/" + uploadKey(id, variant, file) };
+  }
   const group = item.type === "video" ? "video" : birthday ? "birthday" : art ? "birthday-art" : "gallery";
   const file = asset(id, group, variant);
   if (file?.mime === (variant === "thumbnail" ? "image/webp" : item.mime)) return file;
@@ -31,7 +35,7 @@ export function publicPilotFile(id: string, variant: Variant, item: { type: stri
 // Only entries present in the checked-in manifest can result in an upstream
 // request. A URL, arbitrary bucket key or filesystem path cannot be supplied.
 export function staticImage(path: string) {
-  if (!/^\/(?:favicon\.ico|(?:_next\/static\/media|vrchat\/(?:christmas\/)?assets)\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:ico|png|webp|svg|jpg|jpeg|avif|gif))$/u.test(path)) return;
+  if (!/^\/(?:favicon\.ico|(?:_next\/static\/media|vrchat\/(?:christmas\/)?assets|valorant\/assets)\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:ico|png|webp|svg|jpg|jpeg|avif|gif))$/u.test(path)) return;
   const file = asset(path, "static", "original");
   if (file?.mime.startsWith("image/")) return file;
 }
@@ -50,7 +54,7 @@ function matches(response: Response, file: Remote, range?: [number, number]) {
 export async function servePilotFile(request: Request, file: Remote, range: [number, number] | null) {
   const part = request.method === "GET" && range ? range : undefined;
   const deadline = new AbortController();
-  const timer = setTimeout(() => deadline.abort(), 2500);
+  const timer = setTimeout(() => deadline.abort(), 8000);
   try {
     const response = await fetch(file.url, {
       method: request.method === "HEAD" ? "HEAD" : "GET", cache: "no-store", redirect: "error",
@@ -105,15 +109,20 @@ async function verifiedPhoto(file: Remote, signal: AbortSignal) {
   }
 }
 
-// Verify each remote image before yielding its first ZIP chunk. At most one
-// concurrent archive holds a remote image. All others stream from local storage.
-let readingPhoto = false;
-export async function* birthdayOriginal(id: string, localPath: string, signal: AbortSignal) {
+// Serialize the verified per-photo buffers across archives. A concurrent ZIP
+// must never depend on the presence of a local original after migration.
+let available = Promise.resolve();
+export async function* birthdayOriginal(id: string, localPath: string, signal: AbortSignal,
+  uploaded: () => Promise<Remote | undefined>) {
   signal.throwIfAborted();
-  const file = asset(id, "birthday", "original");
-  if (file && !readingPhoto && file.mime.startsWith("image/") && file.size <= 32 * 1024 * 1024) {
-    readingPhoto = true;
+  const file = asset(id, "birthday", "original") ?? await uploaded();
+  if (file && file.mime.startsWith("image/") && file.size <= 32 * 1024 * 1024) {
+    const previous = available;
+    let release!: () => void;
+    available = new Promise<void>(resolve => { release = resolve; });
+    await previous;
     try {
+      signal.throwIfAborted();
       const photo = await verifiedPhoto(file, signal);
       if (photo) {
         const step = 64 * 1024;
@@ -124,7 +133,7 @@ export async function* birthdayOriginal(id: string, localPath: string, signal: A
         return;
       }
     } finally {
-      readingPhoto = false;
+      release();
     }
   }
   signal.throwIfAborted();

@@ -43,6 +43,19 @@ for (const path of ["/", "/posts", "/computer", "/computer/getting-started", "/c
   console.log(`PASS ${path}`);
 }
 
+const valorant = await read("/valorant");
+assert.match(valorant.html, /PLAY LOG/);
+assert.match(valorant.html, /아직 등록된 플레이 기록이 없습니다/);
+assert.doesNotMatch(valorant.html, /<video\b|[.]mp4|[.]cover[.]webp|play-feature/);
+for (const file of ["jettfullPortrait.webp", "hushdisplayIcon.webp", "duelist.png", "Ascentsplash.webp"]) {
+  const r = await fetch(new URL("/valorant/assets/" + file, origin), { redirect: "manual", signal: AbortSignal.timeout(15000) });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("content-type"), /^image\/(webp|png)$/);
+  assert.ok((await r.arrayBuffer()).byteLength > 0);
+}
+assert.match((await read("/valorant/font-licenses.txt")).html, /SIL OPEN FONT LICENSE/);
+console.log("PASS Valorant agent images, empty archive and font credits");
+
 for (const path of ["/birthday", "/birthday/memo", "/birthday/memo/admin", "/birthday/memo/submit"]) {
   assert.equal((await read(path)).response.status, 404, path);
 }
