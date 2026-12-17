@@ -35,7 +35,7 @@ export function publicPilotFile(id: string, variant: Variant, item: { type: stri
 // Only entries present in the checked-in manifest can result in an upstream
 // request. A URL, arbitrary bucket key or filesystem path cannot be supplied.
 export function staticImage(path: string) {
-  if (!/^\/(?:favicon\.ico|(?:_next\/static\/media|vrchat\/(?:christmas\/)?assets)\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:ico|png|webp|svg|jpg|jpeg|avif|gif))$/u.test(path)) return;
+  if (!/^\/(?:favicon\.ico|(?:_next\/static\/media|vrchat\/(?:christmas\/)?assets|valorant\/assets)\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:ico|png|webp|svg|jpg|jpeg|avif|gif))$/u.test(path)) return;
   const file = asset(path, "static", "original");
   if (file?.mime.startsWith("image/")) return file;
 }

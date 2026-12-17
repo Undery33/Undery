@@ -95,7 +95,7 @@ class NginxRoutingTests(unittest.TestCase):
                                 return response.status, response.headers
 
                         for path in ('/vrchat/assets/remote.png', '/_next/static/media/remote.png',
-                                     '/vrchat/christmas/assets/remote.png'):
+                                     '/vrchat/christmas/assets/remote.png', '/valorant/assets/remote.png'):
                             status, headers = read(path + '?path=/different.png', 'GET', extra={
                                 'Cookie': 'session=private', 'Authorization': 'private', 'Range': 'bytes=0-4'})
                             self.assertEqual(status, 200, path)
